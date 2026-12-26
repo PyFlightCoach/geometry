@@ -408,9 +408,12 @@ class SlerpFunction:
         starts = np.searchsorted(self.index, ts, side="right") - 1
         stops = np.searchsorted(self.index, ts, side="left")
 
+        belows = starts == -1
+        aboves = stops == len(self.index)
+
         odata = self.data[starts].data
         rdata = np.zeros((len(ts), 3))
-        to_interp = starts != stops
+        to_interp = (starts != stops) & ~belows & ~aboves
 
         q, rate = Quaternion.slerp_pair(
             self.data[starts[to_interp]],
@@ -428,19 +431,15 @@ class SlerpFunction:
         # rate at a sample point isn't defined by a pairwise slerp; use
         # dosquad-style central differencing there if you need it.
 
-        aboves = stops == -1
-        belows = starts == -1
-
         if np.any(aboves) or np.any(belows):
             if extrapolate == "throw":
                 raise ExtrapolationError("Cannot slerp beyond range")
             elif extrapolate == "nan":
-                odata[aboves & belows] = np.nan
-                rdata[aboves & belows] = np.nan
+                odata[aboves | belows] = np.nan
+                rdata[aboves | belows] = np.nan
             elif extrapolate == "nearest":
                 odata[aboves] = self.data.data[-1, :]
                 odata[belows] = self.data.data[0, :]
-                rdata[aboves & belows] = 0.0
 
         if axis_rates:
             return Quaternion(odata), Point(rdata)
@@ -496,10 +495,10 @@ class SquadFunction:
         u = np.where(seg_dt > 0, (ts - self.index[starts]) / seg_dt, 0.0)
 
         P0, P1, P2, P3 = (
-            self[starts],
+            self.data[starts],
             self.s0[starts],
             self.s1[starts],
-            self[starts + 1],
+            self.data[starts + 1],
         )
 
         A, _ = Quaternion.slerp_pair(P0, P1, u, seg_dt, True, mode)
