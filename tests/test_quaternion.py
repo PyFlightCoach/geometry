@@ -1,10 +1,11 @@
 import numpy as np
 import pandas as pd
 import quaternion
-from pytest import approx, mark
+from pytest import approx, mark, raises
 from rowan.interpolate import slerp
 
 from geometry import Euldeg, Euler
+from geometry.base import ExtrapolationError
 from geometry.checks import assert_almost_equal
 from geometry.point import P0, PX, PY, PZ, Point
 from geometry.quaternion import Q0, Quaternion
@@ -233,3 +234,20 @@ def test_backward_diff_problem():
     assert np.mean(ps.y[100:200]) > 0
 
 
+
+
+@mark.parametrize("t, end", [(-1.0, 0), (5.0, -1)])
+def test_slerp_beyond_range(t, end):
+    q = Quaternion.from_axis_angle(PX(np.linspace(0, 1, 5)))
+    interp = q.slerp(np.arange(5.0))
+
+    att, rate = interp(t, axis_rates=True)
+    np.testing.assert_allclose(att.data[0], q.data[end])
+    np.testing.assert_array_equal(rate.data, 0)
+
+    att, rate = interp(np.array([2.0, t]), axis_rates=True, extrapolate="nan")
+    assert np.isfinite(att.data[0]).all()
+    assert np.isnan(att.data[1]).all() and np.isnan(rate.data[1]).all()
+
+    with raises(ExtrapolationError):
+        interp(t, extrapolate="throw")
